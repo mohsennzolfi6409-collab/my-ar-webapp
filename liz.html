@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>نمایش محصول در محیط واقعی - LIZAKO</title>
+  <style>
+    /* پایه */
+    html, body {
+      margin: 0; padding: 0;
+      height: 100%; overflow: hidden;
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #e0f7fa, #fce4ec);
+      direction: rtl;
+    }
+
+    /* ویدیو پس‌زمینه */
+    #video {
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 100%;
+      object-fit: cover; z-index: 1;
+      filter: brightness(0.95);
+    }
+
+    /* لوگوی طلایی سه‌بعدی */
+    #brand {
+      position: fixed; top: 10px; right: 10px;
+      font-size: clamp(18px, 5vw, 32px);
+      font-weight: bold; color: gold;
+      text-shadow:
+        1px 1px 2px rgba(0,0,0,0.5),
+        2px 2px 4px rgba(0,0,0,0.4);
+      animation: shimmer 2.5s infinite;
+      z-index: 10;
+    }
+    @keyframes shimmer {
+      0%   { text-shadow: 1px 1px 2px rgba(255,215,0,0.7); }
+      50%  { text-shadow: 2px 2px 8px rgba(255,215,0,1); }
+      100% { text-shadow: 1px 1px 2px rgba(255,215,0,0.7); }
+    }
+
+    /* کادر جستجو */
+    #search {
+      position: fixed; top: 10px; left: 50%;
+      transform: translateX(-50%);
+      z-index: 9;
+      width: 180px;
+      padding: 6px 10px;
+      border: 2px solid #ff4081;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.8);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+
+    /* تصویر محصول */
+    #overlay {
+      position: absolute; top: 50%; left: 50%;
+      transform: translate(-50%,-50%) scale(1) rotate(0deg);
+      z-index: 2; display: none;
+      max-width: 80vw; max-height: 80vh;
+      cursor: grab; transition: transform 0.2s ease;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+    }
+
+    /* کنترل‌ها */
+    #controls {
+      position: fixed; top: 60px; left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255,255,255,0.8);
+      backdrop-filter: blur(8px);
+      padding: 8px 12px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      z-index: 9; display: none;
+      display: flex; gap: 12px; align-items: center;
+    }
+    #controls label { font-size: 14px; }
+    #controls input[type=range] { cursor: pointer; }
+    #capture {
+      padding: 6px 12px;
+      font-size: 14px;
+      background: #ff4081; color: #fff;
+      border: none; border-radius: 6px;
+      cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+
+    /* نوار محصولات شیشه‌ای */
+    .carousel-container {
+      position: fixed; bottom: 0; left: 0;
+      width: 100%; display: flex; align-items: center;
+      background: rgba(255,255,255,0.25);
+      backdrop-filter: blur(12px);
+      z-index: 4;
+    }
+    .arrow {
+      flex: 0 0 auto;
+      font-size: 28px; color: #ff4081;
+      padding: 10px; cursor: pointer;
+      user-select: none;
+    }
+    #carousel {
+      display: flex; overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none; flex: 1;
+      padding: 14px 0;
+    }
+    #carousel::-webkit-scrollbar { display: none; }
+
+    #carousel img {
+      height: 60px; margin: 0 10px;
+      border: 3px solid transparent; border-radius: 14px;
+      cursor: pointer;
+      transition: transform .25s, border-color .25s, margin-top .25s;
+    }
+    #carousel img:hover { transform: scale(1.05); }
+    #carousel img.selected {
+      border-color: #ff4081;
+      margin-top: -8px;
+      box-shadow: 0 4px 12px rgba(255,64,129,0.5);
+    }
+
+    /* انتخاب رنگ */
+    #colorPicker {
+      position: fixed; top: 50%; right: 10px;
+      transform: translateY(-50%);
+      display: flex; flex-direction: column;
+      gap: 8px; z-index: 9;
+    }
+    .color-circle {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+      cursor: pointer; transition: transform .2s;
+    }
+    .color-circle:hover { transform: scale(1.1); }
+
+    /* ریسپانسیو */
+    @media (max-width: 600px) {
+      #controls { top: auto; bottom: 100px; flex-wrap: wrap; }
+      #carousel img { height: 50px; }
+    }
+  </style>
+</head>
+<body>
+  <video id="video" autoplay playsinline></video>
+  <div id="brand">LIZAKO</div>
+  <input id="search" type="text" placeholder="کد محصول..." />
+
+  <img id="overlay" src="" alt="محصول">
+
+  <div id="controls">
+    <label>اندازه:
+      <input type="range" id="scale" min="0.3" max="2" step="0.01" value="1">
+    </label>
+    <label>زاویه:
+      <input type="range" id="rotate" min="0" max="360" step="1" value="0">
+    </label>
+    <button id="capture">📸 گرفتن عکس</button>
+  </div>
+
+  <div class="carousel-container">
+    <div class="arrow" id="leftArrow">❮</div>
+    <div id="carousel"></div>
+    <div class="arrow" id="rightArrow">❯</div>
+  </div>
+
+  <div id="colorPicker"></div>
+
+  <canvas id="canvas" style="display:none;"></canvas>
+
+  <script>
+    // لیست محصولات
+    const products = [
+      "L110_gray.png","L110_white.png","L112_brown.png","L112_gray.png",
+      "L114_white.png","L116_gray.png","L116_white.png","L118_white.png",
+      "L124_white.png","L126_white.png","L130_white.png","L136_white.png",
+      "L138_white.png","L150_white.png","L152_white.png","L154_white.png",
+      "L160_gray.png","L160_white.png","L162_gray.png","L162_white.png",
+      "L166_white.png","L168_white.png","L170_white.png","L174_white.png",
+      "L178_white.png","L180_black.png","L180_gray.png","L180_white.png",
+      "L184_white.png","L186_white.png","L194_gray.png","L194_white.png",
+      "L196_white.png","L210_gray.png","L210_white.png"
+    ];
+
+    // گروه‌بندی بر اساس کد
+    const groups = {};
+    products.forEach(fn => {
+      const [code, clr] = fn.split("_");
+      if (!groups[code]) groups[code] = [];
+      groups[code].push({ file: fn, color: clr.replace('.png','') });
+    });
+
+    // نگاشت رنگ
+    const colorMap = {
+      white: "#ffffff", gray: "#cccccc",
+      black: "#333333", brown: "#8b4513"
+    };
+
+    // المان‌ها
+    const video        = document.getElementById("video");
+    const overlay      = document.getElementById("overlay");
+    const carousel     = document.getElementById("carousel");
+    const controls     = document.getElementById("controls");
+    const scaleSlider  = document.getElementById("scale");
+    const rotateSlider = document.getElementById("rotate");
+    const captureBtn   = document.getElementById("capture");
+    const canvas       = document.getElementById("canvas");
+    const leftArrow    = document.getElementById("leftArrow");
+    const rightArrow   = document.getElementById("rightArrow");
+    const search       = document.getElementById("search");
+    const colorPicker  = document.getElementById("colorPicker");
+
+    let scaleVal   = 1;
+    let rotateVal  = 0;
+    let currentCode= null;
+    let isDragging = false, startX, startY, origX, origY;
+
+    // فعالسازی دوربین
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
+      .then(stream => video.srcObject = stream)
+      .catch(err => alert("دسترسی به دوربین ممکن نیست: " + err));
+
+    // پر کردن carousel
+    products.forEach(fn => {
+      const img = document.createElement("img");
+      img.src = fn; img.dataset.src = fn;
+      carousel.appendChild(img);
+    });
+
+    // فلش‌های اسکرول
+    leftArrow.addEventListener("click",  () => carousel.scrollBy({ left: -200, behavior: "smooth" }));
+    rightArrow.addEventListener("click", () => carousel.scrollBy({ left:  200, behavior: "smooth" }));
+
+    // جستجوی کد
+    search.addEventListener("keypress", e => {
+      if (e.key === "Enter") {
+        const code = e.target.value.trim().toUpperCase();
+        if (groups[code]) selectProduct(code);
+      }
+    });
+
+    // انتخاب محصول
+    carousel.addEventListener("click", e => {
+      const img = e.target.closest("img");
+      if (img) selectProduct(img.dataset.src.split("_")[0]);
+    });
+
+    // تابع انتخاب و نمایش محصول
+    function selectProduct(code) {
+      currentCode = code;
+      controls.style.display = code ? "flex" : "none";
+      overlay.style.display  = code ? "block" : "none";
+
+      // مرکز و ریست تنظیمات
+      scaleVal   = 1;
+      rotateVal  = 0;
+      scaleSlider.value  = 1;
+      rotateSlider.value = 0;
+      overlay.style.left = "50%";
+      overlay.style.top  = "50%";
+      updateTransform();
+
+      // اولین ورژن رنگ
+      const variants = groups[code] || [];
+      if (variants[0]) overlay.src = variants[0].file;
+
+      // هایلایت در carousel
+      carousel.querySelectorAll("img").forEach(i =>
+        i.classList.toggle("selected", i.dataset.src.startsWith(code + "_"))
+      );
+
+      // ساخت رنگ‌ها
+      colorPicker.innerHTML = "";
+      variants.forEach(v => {
+        const c = document.createElement("div");
+        c.className = "color-circle";
+        c.style.background = colorMap[v.color] || "#ccc";
+        c.onclick = () => overlay.src = v.file;
+        colorPicker.appendChild(c);
+      });
+    }
+
+    // بروزرسانی transform
+    function updateTransform() {
+      overlay.style.transform =
+        `translate(-50%,-50%) scale(${scaleVal}) rotate(${rotateVal}deg)`;
+    }
+
+    // تغییر اندازه و زاویه
+    scaleSlider.addEventListener("input", () => {
+      scaleVal = parseFloat(scaleSlider.value);
+      updateTransform();
+    });
+    rotateSlider.addEventListener("input", () => {
+      rotateVal = parseFloat(rotateSlider.value);
+      updateTransform();
+    });
+
+    // جابجایی لمسی/ماوس
+    overlay.addEventListener("mousedown", startDrag);
+    overlay.addEventListener("touchstart", startDrag);
+    function startDrag(e) {
+      e.preventDefault();
+      isDragging = true;
+      startX = e.touches ? e.touches[0].clientX : e.clientX;
+      startY = e.touches ? e.touches[0].clientY : e.clientY;
+      const r = overlay.getBoundingClientRect();
+      origX = r.left; origY = r.top;
+    }
+    window.addEventListener("mousemove", drag);
+    window.addEventListener("touchmove", drag);
+    function drag(e) {
+      if (!isDragging) return;
+      const x = e.touches ? e.touches[0].clientX : e.clientX;
+      const y = e.touches ? e.touches[0].clientY : e.clientY;
+      overlay.style.left = origX + (x - startX) + overlay.width/2 + "px";
+      overlay.style.top  = origY + (y - startY) + overlay.height/2 + "px";
+    }
+    window.addEventListener("mouseup",  () => isDragging = false);
+    window.addEventListener("touchend", () => isDragging = false);
+
+    // گرفتن عکس
+    captureBtn.addEventListener("click", () => {
+      canvas.width  = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      if (overlay.style.display !== "none") {
+        const r  = overlay.getBoundingClientRect();
+        const sx = video.videoWidth  / window.innerWidth;
+        const sy = video.videoHeight / window.innerHeight;
+        ctx.drawImage(
+          overlay,
+          r.left * sx, r.top * sy,
+          overlay.width * sx, overlay.height * sy
+        );
+      }
+      const link = document.createElement("a");
+      link.download = "photo.png";
+      link.href     = canvas.toDataURL();
+      link.click();
+    });
+  </script>
+</body>
+</html>
+
+
